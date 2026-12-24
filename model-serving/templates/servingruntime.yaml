@@ -1,0 +1,44 @@
+{{- include "model-serving.validate" . -}}
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "model-serving.labels" . | nindent 4 }}
+  annotations:
+    openshift.io/display-name: {{ .Values.displayName | default .Release.Name | quote }}
+spec:
+  annotations:
+    opendatahub.io/kserve-runtime: vllm
+    prometheus.io/port: "8080"
+    prometheus.io/path: /metrics
+  multiModel: false
+  supportedModelFormats:
+    - name: vLLM
+      autoSelect: false
+  containers:
+    - name: kserve-container
+      image: {{ .Values.image | quote }}
+      command:
+        - python
+        - -m
+        - vllm.entrypoints.openai.api_server
+      args:
+        {{- include "model-serving.args" . | nindent 8 }}
+      env:
+        - name: HF_HOME
+          value: /tmp/hf_home
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - containerPort: 8080
+          protocol: TCP
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+  volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: {{ int .Values.resources.shmGiB }}Gi

@@ -32,7 +32,7 @@
 | File | Responsibility |
 |---|---|
 | `model-serving/Chart.yaml`, `values.yaml`, `values.schema.json` | Metadata, defaults, input validation |
-| `model-serving/templates/_helpers.tpl` | Labels, vLLM args, memory total, GPU resource and label, checks |
+| `model-serving/templates/_helpers.tpl` | Labels, vLLM args, memory total, checks |
 | `model-serving/templates/servingruntime.yaml` | vLLM container |
 | `model-serving/templates/inferenceservice.yaml` | Model source, resources, scheduling, exposure |
 | `model-serving/templates/client-rbac.yaml` | `<release>-client` ServiceAccount, Role, RoleBinding |
@@ -93,7 +93,7 @@ def test_resources_and_rollout():
 
 @pytest.mark.parametrize("values", [
     src(), src(oci="a/b:1", pvc={"name": "m", "path": "x"}),
-    {"image": ""}, {"gpu": {"count": 0}}, {"gpu": {"vendor": "intel"}}, {"typo": 1},
+    {"image": ""}, {"gpu": {"count": 0}}, {"typo": 1},
 ])
 def test_bad_values_rejected(values): render_error(values)
 
@@ -119,7 +119,7 @@ Add `test_matches_crds`, parametrized over the three sources: validate both mani
 
 **Files:** Modify `_helpers.tpl`, `inferenceservice.yaml`, `servingruntime.yaml`, `tests/test_chart.py`.
 
-**Interfaces:** Consumes the Task 1 test helpers. Produces helpers `model-serving.gpuResource` and `model-serving.gpuProductLabel`.
+**Interfaces:** Consumes the Task 1 test helpers. `gpu.resourceName` and `gpu.productLabel` are plain values, so no template helpers are needed.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -136,12 +136,9 @@ def test_any_listed_type_matches():
     types = ["NVIDIA-H100-80GB-HBM3", "NVIDIA-L40S"]
     assert gpu_rule({"products": types}) == [{"key": "nvidia.com/gpu.product", "operator": "In", "values": types}]
 
-def test_amd():
-    assert gpu_rule({"vendor": "amd", "products": ["X"]})[0]["key"] == "amd.com/gpu.product-name"
-    v = {"gpu": {"vendor": "amd"}}
-    assert model(v)["resources"]["limits"]["amd.com/gpu"] == "1"
-    notes = render(v)["ServingRuntime"]["metadata"]["annotations"]
-    assert notes["opendatahub.io/recommended-accelerators"] == '["amd.com/gpu"]'
+def test_accelerator_annotation():
+    notes = render()["ServingRuntime"]["metadata"]["annotations"]
+    assert notes["opendatahub.io/recommended-accelerators"] == '["nvidia.com/gpu"]'
 
 def test_overrides():
     gpu = {"resourceName": "nvidia.com/mig-3g.40gb", "productLabel": "example.com/gpu", "products": ["X"]}
@@ -150,7 +147,7 @@ def test_overrides():
 ```
 
 - [ ] **Step 2:** Run `python -m pytest tests -q`. Expected: the new tests fail, except the default case.
-- [ ] **Step 3:** Implement the two helpers and the affinity. Add a case with `products` set to `test_matches_crds`.
+- [ ] **Step 3:** Implement the affinity and the annotation. Add a case with `products` set to `test_matches_crds`.
 - [ ] **Step 4:** Run the tests. Expected: all pass. Commit: `feat: select GPU type`.
 
 ### Task 3: LMCache

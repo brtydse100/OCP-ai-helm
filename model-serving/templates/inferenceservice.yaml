@@ -1,0 +1,55 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "model-serving.labels" . | nindent 4 }}
+  annotations:
+    openshift.io/display-name: {{ .Values.displayName | default .Release.Name | quote }}
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    minReplicas: {{ int .Values.replicas }}
+    maxReplicas: {{ int .Values.replicas }}
+    # Stop the old pod first, so an upgrade never waits for a spare GPU.
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
+    {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- range . }}
+      - name: {{ . | quote }}
+      {{- end }}
+    {{- end }}
+    {{- with .Values.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    model:
+      runtime: {{ .Release.Name }}
+      modelFormat:
+        name: vLLM
+      {{- with .Values.model.source.oci }}
+      storageUri: {{ printf "oci://%s" . | quote }}
+      {{- end }}
+      {{- with .Values.model.source.pvc }}
+      storageUri: {{ printf "pvc://%s/%s" .name (trimAll "/" .path) | quote }}
+      {{- end }}
+      {{- with .Values.model.source.s3 }}
+      storage:
+        key: {{ .secretName | quote }}
+        path: {{ trimAll "/" .path | quote }}
+      {{- end }}
+      resources:
+        {{- range list "requests" "limits" }}
+        {{ . }}:
+          cpu: {{ $.Values.resources.cpu | quote }}
+          memory: {{ include "model-serving.memoryGiB" $ }}Gi
+          {{ $.Values.gpu.resourceName }}: {{ int $.Values.gpu.count | quote }}
+        {{- end }}

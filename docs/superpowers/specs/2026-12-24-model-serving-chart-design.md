@@ -47,11 +47,10 @@ model:
                            #   pvc: {name: ..., path: ...}
 replicas: 1
 gpu:
-  vendor: nvidia           # nvidia | amd
-  count: 1                 # per replica
   products: []             # allowed GPU types, as node label values
-  resourceName: ""         # override, for example a MIG slice
-  productLabel: ""         # override the node label key
+  count: 1                 # per replica
+  resourceName: nvidia.com/gpu          # change for a MIG slice or another vendor
+  productLabel: nvidia.com/gpu.product  # node label that holds the GPU type
 resources:
   cpu: 4
   memoryGiB: 24            # excludes LMCache memory
@@ -84,7 +83,7 @@ route:
 
 ### GPU type
 
-`gpu.vendor` sets the resource (`nvidia.com/gpu` or `amd.com/gpu`) and the node label key (`nvidia.com/gpu.product` or `amd.com/gpu.product-name`). `gpu.products` becomes a required node affinity, so pods run only on nodes with one of the listed types, for example `NVIDIA-H100-80GB-HBM3`. An empty list means any GPU of that vendor. AMD needs a ROCm vLLM image.
+The user chose to select by product only, with no vendor setting. `gpu.products` becomes a required node affinity, so pods run only on nodes with one of the listed types, for example `NVIDIA-H100-80GB-HBM3`. An empty list means any GPU that provides `gpu.resourceName`. The defaults are for NVIDIA; `resourceName` and `productLabel` can be changed for MIG slices or other GPUs.
 
 ### LMCache
 
@@ -100,7 +99,7 @@ When enabled, the chart passes `--kv-transfer-config` with connector `LMCacheCon
 
 ## Sources
 
-Behaviour was read from the `opendatahub-io/odh-model-controller`, `opendatahub-io/kserve` and `vllm-project/vllm` sources. Red Hat's own documentation pages refused automated access, so differences in a specific OpenShift AI release are possible. The AMD node label key was not verified, hence the override.
+Behaviour was read from the `opendatahub-io/odh-model-controller`, `opendatahub-io/kserve` and `vllm-project/vllm` sources. Red Hat's own documentation pages refused automated access, so differences in a specific OpenShift AI release are possible.
 
 ## Left to the builder
 

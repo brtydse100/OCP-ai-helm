@@ -1,0 +1,5 @@
+apiVersion: v2
+name: model-serving
+description: Deploy one LLM on vLLM with Red Hat OpenShift AI (KServe)
+type: application
+version: 0.1.0

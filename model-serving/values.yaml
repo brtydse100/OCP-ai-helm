@@ -1,0 +1,39 @@
+# Name shown in the OpenShift AI dashboard. Defaults to the release name.
+displayName: ""
+
+# Required. vLLM image; see the README for how to find the one your cluster uses.
+image: ""
+
+# Names of existing pull secrets.
+imagePullSecrets: []
+
+model:
+  # Required. Set exactly one of:
+  #   oci: registry.example.com/models/granite:1.0
+  #   s3:  {secretName: my-connection, path: models/granite}
+  #   pvc: {name: models, path: granite}
+  source: {}
+
+replicas: 1
+
+gpu:
+  # GPUs per replica. Above 1, the model is split across them.
+  count: 1
+  # Resource to request. Change it for a MIG slice, for example nvidia.com/mig-3g.40gb.
+  resourceName: nvidia.com/gpu
+
+# Requests and limits are set to the same values.
+resources:
+  cpu: 4
+  memoryGiB: 24
+  # Shared memory (/dev/shm). Counts towards memoryGiB.
+  shmGiB: 2
+
+tolerations: []
+nodeSelector: {}
+
+# Further vLLM arguments, for example ["--max-model-len=8192"].
+extraArgs: []
+
+# Further container environment variables.
+extraEnv: []
