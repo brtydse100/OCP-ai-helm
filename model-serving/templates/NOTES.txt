@@ -1,0 +1,27 @@
+{{- $ns := .Release.Namespace -}}
+{{ .Release.Name }} is being deployed. Loading a large model can take a while. Watch it with:
+
+  oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -w
+
+When READY is True, get its address{{ if .Values.auth.enabled }} and a token{{ end }}:
+
+  URL=$(oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{{ if .Values.route.enabled }}{.status.url}{{ else }}{.status.address.url}{{ end }}')
+{{- if .Values.auth.enabled }}
+{{- if .Values.auth.createClient }}
+  TOKEN=$(oc create token {{ .Release.Name }}-client -n {{ $ns }})
+{{- else }}
+  TOKEN=<token of an account that may "get" this InferenceService>
+{{- end }}
+{{- end }}
+
+Then call it{{ if not .Values.route.enabled }} from a pod in the cluster (route.enabled is false, so there is no external address){{ end }}:
+
+  curl {{ if .Values.auth.enabled }}{{ if not .Values.route.enabled }}--cacert /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt {{ end }}-H "Authorization: Bearer $TOKEN" {{ end }}"$URL/v1/models"
+{{- if and .Values.route.enabled (not .Values.auth.enabled) }}
+
+WARNING: this model is reachable from outside the cluster without a token.
+{{- end }}
+{{- if .Values.lmcache.enabled }}
+
+WARNING: LMCache is on. {{ .Values.image }} must contain the lmcache Python package; without it, expect vLLM to fail at startup.
+{{- end }}

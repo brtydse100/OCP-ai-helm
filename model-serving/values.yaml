@@ -41,6 +41,19 @@ lmcache:
   # Cache size per GPU. The chart adds it to the pod's memory for each GPU.
   cpuSizeGiB: 20
 
+auth:
+  # Require a token to call the model.
+  enabled: true
+  # Create the service account <release>-client, which may call this model.
+  createClient: true
+
+route:
+  # Expose the model outside the cluster.
+  enabled: false
+  # Longest time an external request may take. Long answers need more than
+  # OpenShift's default of 30 seconds.
+  timeoutSeconds: 300
+
 tolerations: []
 nodeSelector: {}
 

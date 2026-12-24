@@ -67,6 +67,7 @@ auth:
   createClient: true       # service account allowed to call the model
 route:
   enabled: false
+  timeoutSeconds: 300      # longest external request
 ```
 
 `image` has no default. The right image depends on the OpenShift AI version, and LMCache depends on what the image contains. The README shows how to read the image from the cluster's own vLLM template.
@@ -77,7 +78,7 @@ route:
 - **Mode:** `serving.kserve.io/deploymentMode: RawDeployment`. Newer KServe calls this `Standard` and still accepts the old value, so the old value covers more versions.
 - **S3:** uses `storage.key` and `storage.path`. The secret must carry `opendatahub.io/managed: "true"` and `opendatahub.io/dashboard: "true"`, and the annotation `opendatahub.io/connection-type: s3`; the controller only picks up secrets with both labels.
 - **Auth:** annotation `security.opendatahub.io/enable-auth`. The proxy checks that the caller can `get` this InferenceService, so the chart creates `<release>-client` with a Role for exactly that. No long-lived token is stored; callers use `oc create token`.
-- **Route:** label `networking.kserve.io/visibility: exposed` on the InferenceService.
+- **Route:** label `networking.kserve.io/visibility: exposed` on the InferenceService. The chart also raises the route timeout from 30 seconds to 300, because long answers would otherwise be cut off (added during the build).
 - **Multi-GPU:** `gpu.count` above 1 sets `--tensor-parallel-size`.
 - **Updates:** rolling update with `maxSurge: 0`, `maxUnavailable: 1`, so an upgrade never waits for a spare GPU. A single-replica model is briefly down during upgrades.
 

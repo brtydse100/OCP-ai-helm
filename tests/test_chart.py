@@ -146,6 +146,43 @@ def test_lmcache_size_rejected():
     assert "cpuSizeGiB" in render_error({"lmcache": {"enabled": True, "cpuSizeGiB": 0}})
 
 
+# --- Authentication and route -------------------------------------------
+
+AUTH, VIS = "security.opendatahub.io/enable-auth", "networking.kserve.io/visibility"
+
+
+def test_secure_defaults():
+    m = render()
+    assert m["InferenceService"]["metadata"]["annotations"][AUTH] == "true"
+    assert VIS not in m["InferenceService"]["metadata"]["labels"]
+    assert m["ServiceAccount"]["metadata"]["name"] == "granite-client"
+    assert m["Role"]["rules"] == [{"apiGroups": ["serving.kserve.io"], "resources": ["inferenceservices"],
+                                   "resourceNames": ["granite"], "verbs": ["get"]}]
+    assert m["RoleBinding"]["roleRef"]["name"] == m["Role"]["metadata"]["name"]
+    assert m["RoleBinding"]["subjects"][0]["name"] == "granite-client"
+
+
+def test_route():
+    assert isvc({"route": {"enabled": True}})["metadata"]["labels"][VIS] == "exposed"
+
+
+def test_route_timeout_allows_long_answers():
+    key = "haproxy.router.openshift.io/timeout"
+    assert key not in isvc()["metadata"]["annotations"]
+    assert isvc({"route": {"enabled": True}})["metadata"]["annotations"][key] == "300s"
+    longer = {"route": {"enabled": True, "timeoutSeconds": 900}}
+    assert isvc(longer)["metadata"]["annotations"][key] == "900s"
+
+
+@pytest.mark.parametrize("auth", [{"enabled": False}, {"createClient": False}])
+def test_no_client(auth):
+    assert not {"ServiceAccount", "Role", "RoleBinding"} & render({"auth": auth}).keys()
+
+
+def test_auth_off():
+    assert isvc({"auth": {"enabled": False}})["metadata"]["annotations"][AUTH] == "false"
+
+
 # --- CRD conformance ----------------------------------------------------
 
 @functools.lru_cache
