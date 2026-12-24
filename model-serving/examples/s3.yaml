@@ -1,0 +1,8 @@
+# Model in an S3 bucket, through an existing connection secret.
+# Replace the registry.example.com images with your own; see the README.
+image: registry.example.com/vllm:your-version
+model:
+  source:
+    s3:
+      secretName: my-connection
+      path: models/granite-8b

@@ -228,3 +228,12 @@ def test_matches_crds(values):
         schema = crd_schema(kind, manifests[kind]["apiVersion"].split("/")[1])
         jsonschema.Draft202012Validator(schema).validate(manifests[kind])
         assert unknown_fields(manifests[kind]["spec"], schema["properties"]["spec"]) == []
+
+
+# --- Examples -----------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["oci", "s3", "pvc", "lmcache-h100"])
+def test_example_lints(name):
+    values = CHART / "examples" / f"{name}.yaml"
+    r = subprocess.run(["helm", "lint", "--strict", CHART, "-f", values], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

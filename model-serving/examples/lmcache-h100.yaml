@@ -1,0 +1,25 @@
+# Two H100s per replica, with KV cache offloaded to CPU memory.
+# The pod gets 48 + 2 x 40 = 128 GiB of memory.
+# Replace the registry.example.com images; this one must contain LMCache.
+image: registry.example.com/vllm-lmcache:your-version
+displayName: Granite 8B on H100
+model:
+  source:
+    oci: registry.example.com/models/granite-8b:1.0
+gpu:
+  products:
+    - NVIDIA-H100-80GB-HBM3
+  count: 2
+resources:
+  cpu: 8
+  memoryGiB: 48
+  shmGiB: 8
+lmcache:
+  enabled: true
+  cpuSizeGiB: 40
+tolerations:
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+extraArgs:
+  - --max-model-len=8192
