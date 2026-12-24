@@ -30,9 +30,16 @@ gpu:
 # Requests and limits are set to the same values.
 resources:
   cpu: 4
+  # Excludes LMCache memory, which is added on top.
   memoryGiB: 24
   # Shared memory (/dev/shm). Counts towards memoryGiB.
   shmGiB: 2
+
+# LMCache offloads KV cache to CPU memory. The image must contain LMCache.
+lmcache:
+  enabled: false
+  # Cache size per GPU. The chart adds it to the pod's memory for each GPU.
+  cpuSizeGiB: 20
 
 tolerations: []
 nodeSelector: {}

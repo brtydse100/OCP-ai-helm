@@ -120,6 +120,32 @@ def test_overrides():
     assert gpu_rule(gpu)[0]["key"] == "example.com/gpu"
 
 
+# --- LMCache ------------------------------------------------------------
+
+def kv_args(v):
+    return [a for a in container(v)["args"] if a.startswith("--kv-transfer-config=")]
+
+
+def test_lmcache_off_by_default():
+    assert kv_args({}) == []
+
+
+def test_lmcache_config():
+    [arg] = kv_args({"lmcache": {"enabled": True, "cpuSizeGiB": 30}})
+    assert json.loads(arg.split("=", 1)[1]) == {
+        "kv_connector": "LMCacheConnectorV1", "kv_role": "kv_both",
+        "kv_connector_extra_config": {"lmcache.local_cpu": True, "lmcache.max_local_cpu_size": 30}}
+
+
+def test_lmcache_memory_scales_with_gpus():
+    v = {"gpu": {"count": 2}, "lmcache": {"enabled": True, "cpuSizeGiB": 30}}
+    assert model(v)["resources"]["limits"]["memory"] == "84Gi"
+
+
+def test_lmcache_size_rejected():
+    assert "cpuSizeGiB" in render_error({"lmcache": {"enabled": True, "cpuSizeGiB": 0}})
+
+
 # --- CRD conformance ----------------------------------------------------
 
 @functools.lru_cache
@@ -128,7 +154,9 @@ def crd_schema(kind, version):
     path = Path(__file__).parent / "crds" / f"serving.kserve.io_{plural}.yaml"
     crd = yaml.load(path.read_text(encoding="utf-8"), getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     [match] = [v for v in crd["spec"]["versions"] if v["name"] == version]
-    return match["schema"]["openAPIV3Schema"]
+    schema = match["schema"]["openAPIV3Schema"]
+    jsonschema.Draft202012Validator.check_schema(schema)
+    return schema
 
 
 def unknown_fields(value, schema, path="spec"):
@@ -155,10 +183,11 @@ def unknown_fields(value, schema, path="spec"):
     src(s3={"secretName": "conn", "path": "llama"}),
     src(pvc={"name": "models", "path": "llama"}),
     {"gpu": {"products": ["NVIDIA-L40S"]}},
-], ids=["oci", "s3", "pvc", "gpu-type"])
+    {"lmcache": {"enabled": True}},
+], ids=["oci", "s3", "pvc", "gpu-type", "lmcache"])
 def test_matches_crds(values):
     manifests = render(values)
     for kind in ("ServingRuntime", "InferenceService"):
         schema = crd_schema(kind, manifests[kind]["apiVersion"].split("/")[1])
-        jsonschema.validate(manifests[kind], schema)
+        jsonschema.Draft202012Validator(schema).validate(manifests[kind])
         assert unknown_fields(manifests[kind]["spec"], schema["properties"]["spec"]) == []
