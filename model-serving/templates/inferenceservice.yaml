@@ -12,10 +12,13 @@ metadata:
     serving.kserve.io/deploymentMode: RawDeployment
     security.opendatahub.io/enable-auth: {{ .Values.auth.enabled | quote }}
     {{- if .Values.route.enabled }}
-    haproxy.router.openshift.io/timeout: {{ int .Values.route.timeoutSeconds }}s
+    haproxy.router.openshift.io/timeout: {{ int .Values.timeoutSeconds }}s
     {{- end }}
 spec:
   predictor:
+    annotations:
+      checksum/runtime: {{ include "model-serving.runtimeChecksum" . }}
+    timeout: {{ int .Values.timeoutSeconds }}
     minReplicas: {{ int .Values.replicas }}
     maxReplicas: {{ int .Values.replicas }}
     # Stop the old pod first, so an upgrade never waits for a spare GPU.

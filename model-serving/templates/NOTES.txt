@@ -1,22 +1,29 @@
 {{- $ns := .Release.Namespace -}}
+{{- $header := ternary "-H \"Authorization: Bearer $TOKEN\" " "" .Values.auth.enabled -}}
 {{ .Release.Name }} is being deployed. Loading a large model can take a while. Watch it with:
 
   oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -w
 
-When READY is True, get its address{{ if .Values.auth.enabled }} and a token{{ end }}:
-
-  URL=$(oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{{ if .Values.route.enabled }}{.status.url}{{ else }}{.status.address.url}{{ end }}')
-{{- if .Values.auth.enabled }}
+When READY is True, call it:
+{{ if .Values.auth.enabled }}
 {{- if .Values.auth.createClient }}
   TOKEN=$(oc create token {{ .Release.Name }}-client -n {{ $ns }})
 {{- else }}
   TOKEN=<token of an account that may "get" this InferenceService>
 {{- end }}
 {{- end }}
+{{- if .Values.route.enabled }}
+  URL=$(oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{.status.url}')
+  curl {{ $header }}"$URL/v1/models"
+{{- else }}
+{{- $port := ternary "8443" "8080" .Values.auth.enabled }}
+  oc port-forward deploy/{{ .Release.Name }}-predictor {{ $port }}:{{ $port }} -n {{ $ns }} &
+  curl {{ if .Values.auth.enabled }}-k {{ end }}{{ $header }}"{{ ternary "https" "http" .Values.auth.enabled }}://localhost:{{ $port }}/v1/models"
 
-Then call it{{ if not .Values.route.enabled }} from a pod in the cluster (route.enabled is false, so there is no external address){{ end }}:
+The model has no external address (route.enabled is false). Applications in the cluster reach it at the address printed by:
 
-  curl {{ if .Values.auth.enabled }}{{ if not .Values.route.enabled }}--cacert /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt {{ end }}-H "Authorization: Bearer $TOKEN" {{ end }}"$URL/v1/models"
+  oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{.status.address.url}'
+{{- end }}
 {{- if and .Values.route.enabled (not .Values.auth.enabled) }}
 
 WARNING: this model is reachable from outside the cluster without a token.

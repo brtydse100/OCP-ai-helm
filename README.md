@@ -14,6 +14,8 @@ You need OpenShift AI with KServe, the GPU operator, a project, and `helm` and `
 oc get templates -n redhat-ods-applications -o yaml | grep image: | grep -i vllm
 ```
 
+This can list several variants. For NVIDIA GPUs, pick the one with `cuda` in its name.
+
 **Find your GPU types**, if you want to choose one:
 
 ```
@@ -31,6 +33,13 @@ helm install granite ./model-serving -n my-project -f my-values.yaml
 The release name becomes the model's name, both in the dashboard and in API calls. After installing, Helm prints how to call the model.
 
 To change a deployment, edit the values and run `helm upgrade` with the same arguments. The old pod stops before the new one starts, so no spare GPU is needed, but a model with one replica is briefly unavailable.
+
+Two limits come from KServe itself:
+
+- A new `timeoutSeconds` may not reach a running model that uses token authentication, because KServe can keep the existing auth proxy. Reinstall the release to be sure.
+- Very old KServe versions (0.14) ignore the timeout in the auth proxy. After an upgrade they may also restart the model with its previous image or arguments, so check the new pod. If it is out of date, delete the InferenceService and run the upgrade again.
+
+To remove a model, run `helm uninstall granite -n my-project`.
 
 ## Model sources
 
@@ -106,7 +115,7 @@ If that prints an error, use an image that includes LMCache.
 | `auth.enabled` | `true` | Require a token |
 | `auth.createClient` | `true` | Create the `<release>-client` service account, which may call the model |
 | `route.enabled` | `false` | Expose the model outside the cluster |
-| `route.timeoutSeconds` | `300` | Longest external request |
+| `timeoutSeconds` | `300` | Longest request, in seconds |
 | `tolerations`, `nodeSelector` | empty | Extra scheduling rules |
 | `extraArgs` | `[]` | More vLLM arguments, such as `--max-model-len=8192` |
 | `extraEnv` | `[]` | More environment variables |

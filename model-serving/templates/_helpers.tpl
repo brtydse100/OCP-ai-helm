@@ -30,10 +30,16 @@ opendatahub.io/dashboard: "true"
 {{- $memory -}}
 {{- end }}
 
+{{/* Changes when the runtime does. Older KServe versions do not watch the
+ServingRuntime, so the InferenceService has to change as well. */}}
+{{- define "model-serving.runtimeChecksum" -}}
+{{- list .Values.image (include "model-serving.args" .) .Values.extraEnv .Values.resources.shmGiB | toJson | sha256sum -}}
+{{- end }}
+
 {{/* Checks that values.schema.json cannot express. */}}
 {{- define "model-serving.validate" -}}
-{{- if contains "." .Release.Name -}}
-{{- fail (printf "release name %q contains a dot; KServe needs a name without dots" .Release.Name) -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" .Release.Name) -}}
+{{- fail (printf "release name %q: KServe needs a name that starts with a letter and has no dots" .Release.Name) -}}
 {{- end -}}
 {{- $managed := list "--port" "--model" "--served-model-name" "--tensor-parallel-size" "--kv-transfer-config" "--kv-offloading-backend" "--kv-offloading-size" -}}
 {{- range .Values.extraArgs -}}

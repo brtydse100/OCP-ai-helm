@@ -50,9 +50,10 @@ auth:
 route:
   # Expose the model outside the cluster.
   enabled: false
-  # Longest time an external request may take. Long answers need more than
-  # OpenShift's default of 30 seconds.
-  timeoutSeconds: 300
+
+# Longest time one request may take, through the auth proxy and the route.
+# Both stop at 30 seconds by default, which is too short for long answers.
+timeoutSeconds: 300
 
 tolerations: []
 nodeSelector: {}

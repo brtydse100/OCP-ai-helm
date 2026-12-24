@@ -25,19 +25,19 @@ def _merge(base, override):
     return out
 
 
-def _template(values, name):
+def _helm(values, name, *command):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "values.json"
         path.write_text(json.dumps(_merge(BASE, values)), encoding="utf-8")
         return subprocess.run(
-            ["helm", "template", name, str(CHART), "-n", "demo", "-f", str(path)],
+            ["helm", *command, name, str(CHART), "-n", "demo", "-f", str(path)],
             capture_output=True, text=True, encoding="utf-8",
         )
 
 
 def render(values=None, name="granite"):
     """Render the chart with values merged over BASE; return manifests by kind."""
-    result = _template(values, name)
+    result = _helm(values, name, "template")
     assert result.returncode == 0, result.stderr
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
     manifests = {d["kind"]: d for d in docs}
@@ -48,6 +48,13 @@ def render(values=None, name="granite"):
 def render_error(values, name="granite"):
     """Render values that must be rejected; return Helm's error text."""
     assert (CHART / "Chart.yaml").exists(), "chart is missing"
-    result = _template(values, name)
+    result = _helm(values, name, "template")
     assert result.returncode != 0, "values were accepted"
     return result.stderr
+
+
+def notes(values=None, name="granite"):
+    """Return the text Helm prints after an install."""
+    result = _helm(values, name, "install", "--dry-run=client")
+    assert result.returncode == 0, result.stderr
+    return result.stdout.split("NOTES:", 1)[1]

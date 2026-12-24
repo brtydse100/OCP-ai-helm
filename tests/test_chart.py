@@ -7,7 +7,7 @@ import jsonschema
 import pytest
 import yaml
 
-from conftest import CHART, render, render_error
+from conftest import CHART, notes, render, render_error
 
 
 def isvc(v=None, **k): return render(v, **k)["InferenceService"]
@@ -87,8 +87,49 @@ def test_managed_flag_rejected(args):
     assert "--port" in render_error({"extraArgs": args})
 
 
-def test_dotted_release_name_rejected():
-    assert "dot" in render_error({}, name="granite.v1")
+@pytest.mark.parametrize("name", ["granite.v1", "7b-chat"])
+def test_bad_release_name_rejected(name):
+    error = render_error({}, name=name)
+    assert name in error and "starts with a letter" in error and "dot" in error
+
+
+@pytest.mark.parametrize("path", [
+    "auth.enabled", "auth.createClient", "gpu.count", "gpu.resourceName", "gpu.productLabel",
+    "resources.cpu", "resources.memoryGiB", "resources.shmGiB", "lmcache.enabled",
+    "lmcache.cpuSizeGiB", "route.enabled", "timeoutSeconds", "replicas", "extraArgs",
+    "auth", "gpu", "resources", "lmcache", "route",
+])
+def test_blank_value_rejected(path):
+    """Helm drops blank keys, defaults included, so the schema must require them."""
+    *parents, last = path.split(".")
+    values = {last: None}
+    for parent in parents:
+        values = {parent: values}
+    assert f"missing property '{last}'" in render_error(values)
+
+
+def test_values_reach_the_manifests():
+    v = {"image": "example.com/other:2", "replicas": 3, "gpu": {"count": 4},
+         "resources": {"cpu": 6, "shmGiB": 5}}
+    m = render(v)
+    predictor = m["InferenceService"]["spec"]["predictor"]
+    limits = predictor["model"]["resources"]["limits"]
+    assert limits["nvidia.com/gpu"] == "4" and limits["cpu"] == "6"
+    assert predictor["minReplicas"] == predictor["maxReplicas"] == 3
+    runtime = m["ServingRuntime"]["spec"]
+    assert runtime["containers"][0]["image"] == "example.com/other:2"
+    assert runtime["volumes"][0]["emptyDir"]["sizeLimit"] == "5Gi"
+
+
+def test_runtime_change_restarts_the_model():
+    """Older KServe versions do not watch the ServingRuntime."""
+    def pod_annotations(v=None): return isvc(v)["spec"]["predictor"]["annotations"]
+    base = pod_annotations()
+    for change in ({"image": "example.com/vllm:2"}, {"extraArgs": ["--seed=1"]},
+                   {"extraEnv": [{"name": "A", "value": "b"}]}, {"resources": {"shmGiB": 9}},
+                   {"lmcache": {"enabled": True}}):
+        assert pod_annotations(change) != base, change
+    assert pod_annotations({"displayName": "New name"}) == base
 
 
 # --- GPU type -----------------------------------------------------------
@@ -166,12 +207,24 @@ def test_route():
     assert isvc({"route": {"enabled": True}})["metadata"]["labels"][VIS] == "exposed"
 
 
-def test_route_timeout_allows_long_answers():
+def test_timeout_allows_long_answers():
+    """The auth proxy and the route each stop at 30 seconds by default."""
     key = "haproxy.router.openshift.io/timeout"
+    assert isvc()["spec"]["predictor"]["timeout"] == 300
     assert key not in isvc()["metadata"]["annotations"]
-    assert isvc({"route": {"enabled": True}})["metadata"]["annotations"][key] == "300s"
-    longer = {"route": {"enabled": True, "timeoutSeconds": 900}}
-    assert isvc(longer)["metadata"]["annotations"][key] == "900s"
+    exposed = isvc({"timeoutSeconds": 900, "route": {"enabled": True}})
+    assert exposed["spec"]["predictor"]["timeout"] == 900
+    assert exposed["metadata"]["annotations"][key] == "900s"
+
+
+def test_notes_work_from_the_users_machine():
+    internal = notes()
+    assert "oc port-forward deploy/granite-predictor 8443:8443" in internal
+    assert "oc create token granite-client" in internal
+    assert "https://localhost:8443/v1/models" in internal
+    assert "8080:8080" in notes({"auth": {"enabled": False}})
+    exposed = notes({"route": {"enabled": True}})
+    assert "{.status.url}" in exposed and "port-forward" not in exposed
 
 
 @pytest.mark.parametrize("auth", [{"enabled": False}, {"createClient": False}])
