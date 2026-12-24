@@ -1,3 +1,4 @@
+import functools
 import json
 import subprocess
 from pathlib import Path
@@ -90,11 +91,40 @@ def test_dotted_release_name_rejected():
     assert "dot" in render_error({}, name="granite.v1")
 
 
+# --- GPU type -----------------------------------------------------------
+
+def gpu_rule(gpu):
+    a = isvc({"gpu": gpu})["spec"]["predictor"]["affinity"]["nodeAffinity"]
+    terms = a["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
+    assert len(terms) == 1
+    return terms[0]["matchExpressions"]
+
+
+def test_no_affinity_by_default():
+    assert "affinity" not in isvc()["spec"]["predictor"]
+
+
+def test_any_listed_type_matches():
+    types = ["NVIDIA-H100-80GB-HBM3", "NVIDIA-L40S"]
+    assert gpu_rule({"products": types}) == [{"key": "nvidia.com/gpu.product", "operator": "In", "values": types}]
+
+
+def test_accelerator_annotation():
+    notes = render()["ServingRuntime"]["metadata"]["annotations"]
+    assert notes["opendatahub.io/recommended-accelerators"] == '["nvidia.com/gpu"]'
+
+
+def test_overrides():
+    gpu = {"resourceName": "nvidia.com/mig-3g.40gb", "productLabel": "example.com/gpu", "products": ["X"]}
+    assert "nvidia.com/mig-3g.40gb" in model({"gpu": gpu})["resources"]["limits"]
+    assert gpu_rule(gpu)[0]["key"] == "example.com/gpu"
+
+
 # --- CRD conformance ----------------------------------------------------
 
-def crd_schema(manifest):
-    version = manifest["apiVersion"].split("/")[1]
-    plural = manifest["kind"].lower() + "s"
+@functools.lru_cache
+def crd_schema(kind, version):
+    plural = kind.lower() + "s"
     path = Path(__file__).parent / "crds" / f"serving.kserve.io_{plural}.yaml"
     crd = yaml.load(path.read_text(encoding="utf-8"), getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     [match] = [v for v in crd["spec"]["versions"] if v["name"] == version]
@@ -124,10 +154,11 @@ def unknown_fields(value, schema, path="spec"):
     src(oci="example.com/granite:1"),
     src(s3={"secretName": "conn", "path": "llama"}),
     src(pvc={"name": "models", "path": "llama"}),
-], ids=["oci", "s3", "pvc"])
+    {"gpu": {"products": ["NVIDIA-L40S"]}},
+], ids=["oci", "s3", "pvc", "gpu-type"])
 def test_matches_crds(values):
     manifests = render(values)
     for kind in ("ServingRuntime", "InferenceService"):
-        schema = crd_schema(manifests[kind])
+        schema = crd_schema(kind, manifests[kind]["apiVersion"].split("/")[1])
         jsonschema.validate(manifests[kind], schema)
         assert unknown_fields(manifests[kind]["spec"], schema["properties"]["spec"]) == []

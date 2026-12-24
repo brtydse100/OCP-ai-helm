@@ -17,10 +17,15 @@ model:
 replicas: 1
 
 gpu:
+  # Allowed GPU types, as node label values, for example [NVIDIA-H100-80GB-HBM3].
+  # Any listed type qualifies. Empty means any GPU.
+  products: []
   # GPUs per replica. Above 1, the model is split across them.
   count: 1
   # Resource to request. Change it for a MIG slice, for example nvidia.com/mig-3g.40gb.
   resourceName: nvidia.com/gpu
+  # Node label that holds the GPU type.
+  productLabel: nvidia.com/gpu.product
 
 # Requests and limits are set to the same values.
 resources:

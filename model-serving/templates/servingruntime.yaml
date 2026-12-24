@@ -7,6 +7,7 @@ metadata:
     {{- include "model-serving.labels" . | nindent 4 }}
   annotations:
     openshift.io/display-name: {{ .Values.displayName | default .Release.Name | quote }}
+    opendatahub.io/recommended-accelerators: {{ list .Values.gpu.resourceName | toJson | quote }}
 spec:
   annotations:
     opendatahub.io/kserve-runtime: vllm

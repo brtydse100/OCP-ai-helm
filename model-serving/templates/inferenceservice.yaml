@@ -27,6 +27,17 @@ spec:
     nodeSelector:
       {{- toYaml . | nindent 6 }}
     {{- end }}
+    {{- with .Values.gpu.products }}
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: {{ $.Values.gpu.productLabel | quote }}
+                  operator: In
+                  values:
+                    {{- toYaml . | nindent 20 }}
+    {{- end }}
     {{- with .Values.tolerations }}
     tolerations:
       {{- toYaml . | nindent 6 }}
