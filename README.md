@@ -127,3 +127,7 @@ python -m pytest tests -q
 ```
 
 The tests need `helm`, `pytest`, `pyyaml` and `jsonschema`.
+
+## License
+
+[Apache 2.0](LICENSE)
