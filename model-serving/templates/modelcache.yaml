@@ -12,7 +12,7 @@
 {{- end }}
 {{- if not $exists }}
 {{- /* Named after the model, not the release, because releases can share it. */}}
-{{- $slug := base (trimSuffix "/" $uri) | lower | regexReplaceAll "[^a-z0-9]+" "-" | trimAll "-" | trunc 28 | trimAll "-" }}
+{{- $slug := regexReplaceAll "[^a-z0-9]+" (base (trimSuffix "/" $uri) | lower) "-" | trimAll "-" | trunc 28 | trimAll "-" }}
 # A hook, because KServe only looks for a cache when the InferenceService is saved,
 # and so that the downloaded model outlives the release.
 apiVersion: serving.kserve.io/v1alpha1

@@ -1,5 +1,6 @@
 import functools
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -222,7 +223,8 @@ def test_cache_name_depends_only_on_the_model():
     def name(v, **k): return render(v, **k)["LocalModelNamespaceCache"]["metadata"]["name"]
     assert name(CACHE) == name(CACHE, name="other")
     assert name(CACHE) != name({**CACHE, **src(uri="hf://ibm/granite2")})
-    assert len(name({**CACHE, **src(uri="hf://ibm/" + "Long_Name." * 20)})) <= 40
+    long = name({**CACHE, **src(uri="hf://ibm/" + "Long_Name." * 20)})
+    assert re.fullmatch("m-[a-z0-9-]*[a-z0-9]", long) and len(long) <= 40, long
 
 
 def test_cache_credentials():
