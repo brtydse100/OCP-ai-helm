@@ -130,6 +130,7 @@ def test_namespace(values, expected):
     (src(uri="org/model"), "uri"),
     ({"typo": 1}, "typo"),
     ({"extraArgs": ["--x"]}, "extraArgs"),
+    ({"env": [{"name": "A", "value": 5}]}, "/env/0/value"),
     ({"fullnameOverride": "a" * 54}, "53"),
     ({"fullnameOverride": "My_LLM"}, "My_LLM"),
 ])
@@ -217,6 +218,19 @@ def test_model_cache_exists_before_the_model():
     assert notes["helm.sh/hook-delete-policy"] == "hook-failed"  # the default would delete it on upgrade
     assert m["InferenceService"]["metadata"]["annotations"]["serving.kserve.io/nodegroup"] == "gpus"
     assert m["InferenceService"]["spec"]["predictor"]["model"]["storageUri"] == "hf://ibm/granite"
+
+
+def test_cache_check_can_reach_the_api():
+    """OpenShift AI withholds the pod's token unless the model asks for it."""
+    assert isvc(CACHE)["spec"]["predictor"]["automountServiceAccountToken"] is True
+    assert "automountServiceAccountToken" not in isvc()["spec"]["predictor"]
+
+
+def test_cache_off_means_off():
+    """KServe would otherwise use any cache of the same model, without the wait."""
+    key = "serving.kserve.io/disable-localmodel"
+    assert isvc(HF)["metadata"]["annotations"][key] == "true"
+    assert key not in isvc(CACHE)["metadata"]["annotations"]
 
 
 def test_cache_name_depends_only_on_the_model():

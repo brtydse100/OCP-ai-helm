@@ -16,7 +16,8 @@ model:
 #     - --max-model-len=8192
 #     - --tensor-parallel-size
 #     - "2"
-# The chart itself sets only --port, --model and --served-model-name.
+# The chart itself sets only --port, --model and --served-model-name,
+# plus --kv-transfer-config when lmcache is enabled.
 args: []
 
 # Environment variables, in the usual Kubernetes form.
@@ -39,7 +40,7 @@ nodeSelector: {}
 affinity: {}
 tolerations: []
 
-# Per replica. The GPUs above are added to both.
+# Per replica. The GPUs above are added to both; do not list them here.
 resources:
   requests:
     cpu: 4
@@ -58,11 +59,12 @@ shmSize: 2Gi
 # For any other LMCache setup, leave this off and use args.
 lmcache:
   enabled: false
+  # A --kv-transfer-config in args replaces this one.
   # GB per replica. Make sure the memory request and limit have room for it.
   size: 20
 
 # Download the model to the nodes once, so that pods start from the local copy.
-# Needs model.source.uri or oci, and the model cache turned on by a cluster admin.
+# Needs model.source.uri or oci, and some setup by a cluster admin; see the README.
 modelCache:
   enabled: false
   # Size of the model.

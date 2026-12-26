@@ -52,7 +52,7 @@ args:
   - "2"
 ```
 
-Each line is one argument, so write `--flag=value` on one line or the flag and its value on two. The chart sets only `--port`, `--model` and `--served-model-name`. You can override the last one; leave the other two alone, because the rest of the setup relies on them.
+Each line is one argument, so write `--flag=value` on one line or the flag and its value on two. The chart sets only `--port`, `--model` and `--served-model-name`, plus `--kv-transfer-config` when `lmcache.enabled` is on. You can override the last one; leave the other two alone, because the rest of the setup relies on them.
 
 ## Model sources
 
@@ -128,17 +128,33 @@ modelCache:
   nodeGroup: gpu-nodes
 ```
 
-A cluster admin must first turn on the model cache in OpenShift AI. It is a recent addition, so check that your version has it:
+It needs `model.source.uri` or `oci`, and a cluster admin has to set it up once:
 
-```
-oc get localmodelnodegroups
-```
+1. Turn on the model cache in OpenShift AI. It is a recent addition, so check that your version has it.
+2. Let project admins use it. OpenShift AI's own roles do not appear to include this:
 
-That lists the names you can use for `nodeGroup`. It needs `model.source.uri` or `oci`.
+    ```yaml
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: model-cache-users
+      labels:
+        rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    rules:
+      - apiGroups: ["serving.kserve.io"]
+        resources: ["localmodelnamespacecaches"]
+        verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    ```
+
+3. Tell users the `nodeGroup` name, from `oc get localmodelnodegroups`.
+
+Without step 2, Helm stops with a "forbidden" error.
 
 - **If the project already has this model cached** in that node group, the chart uses that copy and does not download it again.
 - **The pod waits** until the node it runs on has the complete model.
 - **For a private model,** set `modelCache.credentials` to a `serviceAccountName`, `storage` or `imagePullSecrets`, as in KServe's `LocalModelNamespaceCache`. The secret must be in the namespace where KServe runs its downloads, not in yours. Ask your admin for its name.
+- **If the download fails,** the pod keeps waiting and its log says so. Correct the cache with `oc edit localmodelnamespacecache <name>`, then ask your admin to delete the failed download job so that KServe tries again. The chart does not change a cache that already exists.
+- **With `modelCache.enabled: false`,** the model never uses a cache, even if one exists.
 - **The downloaded model stays** after `helm uninstall`. To delete it, run `oc get localmodelnamespacecaches -n my-project`, then `oc delete localmodelnamespacecache <name> -n my-project`. KServe refuses while a model uses it.
 
 Tools that render charts without a cluster, such as Argo CD, cannot check for an existing copy.

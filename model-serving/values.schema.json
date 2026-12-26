@@ -260,7 +260,12 @@
         "type": "object",
         "required": [
           "name"
-        ]
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
       }
     },
     "shmSize": {

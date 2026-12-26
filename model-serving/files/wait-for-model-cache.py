@@ -23,11 +23,18 @@ while True:
         with open(f"{secrets}/token") as f:
             request = urllib.request.Request(url, headers={"Authorization": f"Bearer {f.read()}"})
         with urllib.request.urlopen(request, context=context, timeout=10) as response:
-            status = json.load(response).get("status", {}).get("nodeStatus", {}).get(node, "not started")
+            found = json.load(response)
+        if found["spec"].get("pvcRef"):
+            print(f"Model cache {cache} is on a shared volume, not on the nodes.", flush=True)
+            break  # KServe only uses these once they are complete.
+        status = found.get("status", {}).get("nodeStatus", {}).get(node, "not started")
     except OSError as error:
         status = f"unknown ({error})"
     if status != last:
         print(f"Model cache {cache} on node {node}: {status}", flush=True)
+        if status == "NodeDownloadError":
+            print("The download failed. Check modelCache.credentials and the model's address; "
+                  "the README explains how to retry.", flush=True)
         last = status
     if status == "NodeDownloaded":
         break

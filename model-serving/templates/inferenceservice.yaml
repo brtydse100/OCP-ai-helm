@@ -12,6 +12,9 @@ metadata:
     security.opendatahub.io/enable-auth: {{ .Values.auth.enabled | quote }}
     {{- if .Values.modelCache.enabled }}
     serving.kserve.io/nodegroup: {{ .Values.modelCache.nodeGroup | quote }}
+    {{- else }}
+    # Without this, KServe uses any cache of the same model, even a half-downloaded one.
+    serving.kserve.io/disable-localmodel: "true"
     {{- end }}
 spec:
   predictor:
@@ -46,6 +49,8 @@ spec:
     {{- end }}
     {{- if .Values.modelCache.enabled }}
     serviceAccountName: {{ $name }}-cache
+    # OpenShift AI turns this off by default, but the check below needs the token.
+    automountServiceAccountToken: true
     initContainers:
       - name: wait-for-model-cache
         image: {{ .Values.image | quote }}

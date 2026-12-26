@@ -6,8 +6,23 @@
 {{- /* Reuse a cache that already holds this model. KServe picks it up by address. */}}
 {{- $exists := false }}
 {{- range (lookup "serving.kserve.io/v1alpha1" "LocalModelNamespaceCache" $namespace "").items }}
-{{- if and (eq (trimSuffix "/" .spec.sourceModelUri) (trimSuffix "/" $uri)) (has $group (.spec.nodeGroups | default list)) (not .metadata.deletionTimestamp) }}
+{{- if and (eq (trimSuffix "/" .spec.sourceModelUri) (trimSuffix "/" $uri)) (not .metadata.deletionTimestamp) }}
+{{- if .spec.pvcRef }}
+{{- /* A copy on a shared volume. KServe uses it once it is complete. */}}
+{{- range (.status | default dict).conditions }}
+{{- if and (eq .type "Ready") (eq .status "True") }}
 {{- $exists = true }}
+{{- end }}
+{{- end }}
+{{- else if has $group (.spec.nodeGroups | default list) }}
+{{- $exists = true }}
+{{- $cache := . }}
+{{- range $key, $value := $.Values.modelCache.credentials }}
+{{- if ne (toJson $value) (toJson (get $cache.spec $key)) }}
+{{- fail (printf "modelCache.credentials.%s differs from the existing cache %s, which the chart does not change. Edit it with: oc edit localmodelnamespacecache %s -n %s" $key $cache.metadata.name $cache.metadata.name $namespace) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if not $exists }}
