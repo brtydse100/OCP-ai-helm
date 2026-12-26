@@ -1,0 +1,10 @@
+# Model downloaded to the nodes once, then started from the local copy.
+# Needs the model cache turned on by a cluster admin; see the README.
+image: registry.example.com/vllm:your-version
+model:
+  source:
+    uri: hf://ibm-granite/granite-3.3-8b-instruct
+modelCache:
+  enabled: true
+  size: 20Gi
+  nodeGroup: gpu-nodes

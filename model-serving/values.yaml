@@ -1,65 +1,109 @@
-# Name shown in the OpenShift AI dashboard. Defaults to the release name.
-displayName: ""
+# --- Model ---------------------------------------------------------------
 
 # Required. vLLM image; see the README for how to find the one your cluster uses.
 image: ""
 
-# Names of existing pull secrets.
-imagePullSecrets: []
-
 model:
   # Required. Set exactly one of:
   #   oci: registry.example.com/models/granite:1.0
+  #   uri: hf://ibm-granite/granite-3.3-8b-instruct   (any address KServe can download)
   #   s3:  {secretName: my-connection, path: models/granite}
   #   pvc: {name: models, path: granite}
   source: {}
 
+# vLLM arguments, passed on exactly as written. Any flag and any style works:
+#   args:
+#     - --max-model-len=8192
+#     - --tensor-parallel-size
+#     - "2"
+# The chart itself sets only --port, --model and --served-model-name.
+args: []
+
+# Environment variables, in the usual Kubernetes form.
+env: []
+
+# --- Hardware ------------------------------------------------------------
+
+# Each replica is a full copy of the model with its own GPUs, CPU and memory.
 replicas: 1
 
 gpu:
-  # Allowed GPU types, as node label values, for example [NVIDIA-H100-80GB-HBM3].
-  # Any listed type qualifies. Empty means any GPU.
-  products: []
-  # GPUs per replica. Above 1, the model is split across them.
+  # What to request: nvidia.com/gpu, nvidia.com/mig-3g.40gb, amd.com/gpu, gpu.intel.com/i915, ...
+  resource: nvidia.com/gpu
+  # GPUs per replica. Above 1, also set --tensor-parallel-size in args.
   count: 1
-  # Resource to request. Change it for a MIG slice, for example nvidia.com/mig-3g.40gb.
-  resourceName: nvidia.com/gpu
-  # Node label that holds the GPU type.
-  productLabel: nvidia.com/gpu.product
 
-# Requests and limits are set to the same values.
+# Pick nodes by label, for example one GPU model:
+#   nvidia.com/gpu.product: NVIDIA-L40S
+nodeSelector: {}
+affinity: {}
+tolerations: []
+
+# Per replica. The GPUs above are added to both.
 resources:
-  cpu: 4
-  # Excludes LMCache memory, which is added on top.
-  memoryGiB: 24
-  # Shared memory (/dev/shm). Counts towards memoryGiB.
-  shmGiB: 2
+  requests:
+    cpu: 4
+    memory: 24Gi
+  limits:
+    cpu: 8
+    memory: 24Gi
 
-# LMCache offloads KV cache to CPU memory. The image must contain LMCache.
+# Size of /dev/shm, memory shared between vLLM's processes. Counts towards the memory limit.
+shmSize: 2Gi
+
+# --- Caching -------------------------------------------------------------
+
+# Run an LMCache server inside the model's pod, to keep KV cache in CPU memory.
+# The image must contain LMCache 0.5.8 or later.
+# For any other LMCache setup, leave this off and use args.
 lmcache:
   enabled: false
-  # Cache size per GPU. The chart adds it to the pod's memory for each GPU.
-  cpuSizeGiB: 20
+  # GB per replica. Make sure the memory request and limit have room for it.
+  size: 20
+
+# Download the model to the nodes once, so that pods start from the local copy.
+# Needs model.source.uri or oci, and the model cache turned on by a cluster admin.
+modelCache:
+  enabled: false
+  # Size of the model.
+  size: ""
+  # Name of the LocalModelNodeGroup to download to.
+  nodeGroup: ""
+  # For private models: serviceAccountName, storage or imagePullSecrets; see the README.
+  credentials: {}
+
+# --- Access --------------------------------------------------------------
 
 auth:
-  # Require a token to call the model.
+  # Require an OpenShift token to call the model.
+  # Turn this off to use vLLM's own --api-key instead.
   enabled: true
-  # Create the service account <release>-client, which may call this model.
-  createClient: true
 
+# Expose the model outside the cluster.
 route:
-  # Expose the model outside the cluster.
   enabled: false
+  # Defaults to <name>-route.
+  name: ""
+  # Defaults to an address chosen by OpenShift.
+  host: ""
+  labels: {}
+  annotations: {}
 
 # Longest time one request may take, through the auth proxy and the route.
-# Both stop at 30 seconds by default, which is too short for long answers.
 timeoutSeconds: 300
 
-tolerations: []
-nodeSelector: {}
+# --- Names ---------------------------------------------------------------
 
-# Further vLLM arguments, for example ["--max-model-len=8192"].
-extraArgs: []
+# Everything is named after the release. nameOverride gives <release>-<nameOverride>;
+# fullnameOverride replaces the whole name.
+nameOverride: ""
+fullnameOverride: ""
 
-# Further container environment variables.
-extraEnv: []
+# Defaults to the namespace given to helm with -n.
+namespaceOverride: ""
+
+# Name shown in the OpenShift AI dashboard. Defaults to the name above.
+displayName: ""
+
+# Names of existing pull secrets.
+imagePullSecrets: []

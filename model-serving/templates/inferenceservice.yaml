@@ -1,18 +1,17 @@
+{{- $name := include "model-serving.fullname" . -}}
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: {{ .Release.Name }}
+  name: {{ $name }}
+  namespace: {{ include "model-serving.namespace" . }}
   labels:
     {{- include "model-serving.labels" . | nindent 4 }}
-    {{- if .Values.route.enabled }}
-    networking.kserve.io/visibility: exposed
-    {{- end }}
   annotations:
-    openshift.io/display-name: {{ .Values.displayName | default .Release.Name | quote }}
+    openshift.io/display-name: {{ .Values.displayName | default $name | quote }}
     serving.kserve.io/deploymentMode: RawDeployment
     security.opendatahub.io/enable-auth: {{ .Values.auth.enabled | quote }}
-    {{- if .Values.route.enabled }}
-    haproxy.router.openshift.io/timeout: {{ int .Values.timeoutSeconds }}s
+    {{- if .Values.modelCache.enabled }}
+    serving.kserve.io/nodegroup: {{ .Values.modelCache.nodeGroup | quote }}
     {{- end }}
 spec:
   predictor:
@@ -37,27 +36,60 @@ spec:
     nodeSelector:
       {{- toYaml . | nindent 6 }}
     {{- end }}
-    {{- with .Values.gpu.products }}
+    {{- with .Values.affinity }}
     affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: {{ $.Values.gpu.productLabel | quote }}
-                  operator: In
-                  values:
-                    {{- toYaml . | nindent 20 }}
+      {{- toYaml . | nindent 6 }}
     {{- end }}
     {{- with .Values.tolerations }}
     tolerations:
       {{- toYaml . | nindent 6 }}
     {{- end }}
+    {{- if .Values.modelCache.enabled }}
+    serviceAccountName: {{ $name }}-cache
+    initContainers:
+      - name: wait-for-model-cache
+        image: {{ .Values.image | quote }}
+        command:
+          - python
+          - -c
+          - |
+            {{- .Files.Get "files/wait-for-model-cache.py" | nindent 12 }}
+        env:
+          - name: NODE
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+          - name: NAMESPACE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+          # KServe adds this label when it uses a cache for the model.
+          - name: CACHE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['internal.serving.kserve.io/localmodel']
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+    {{- end }}
     model:
-      runtime: {{ .Release.Name }}
+      runtime: {{ $name }}
       modelFormat:
         name: vLLM
-      {{- with .Values.model.source.oci }}
-      storageUri: {{ printf "oci://%s" . | quote }}
+      {{- with .Values.args }}
+      args:
+        {{- include "model-serving.userArgs" $ | include "model-serving.escape" | nindent 8 }}
+      {{- end }}
+      {{- with .Values.env }}
+      env:
+        {{- toYaml . | include "model-serving.escape" | nindent 8 }}
+      {{- end }}
+      {{- with include "model-serving.uri" . }}
+      storageUri: {{ . | quote }}
       {{- end }}
       {{- with .Values.model.source.pvc }}
       storageUri: {{ printf "pvc://%s/%s" .name (trimAll "/" .path) | quote }}
@@ -67,10 +99,9 @@ spec:
         key: {{ .secretName | quote }}
         path: {{ trimAll "/" .path | quote }}
       {{- end }}
+      {{- $gpu := dict .Values.gpu.resource (int .Values.gpu.count | toString) }}
       resources:
-        {{- range list "requests" "limits" }}
-        {{ . }}:
-          cpu: {{ $.Values.resources.cpu | quote }}
-          memory: {{ include "model-serving.memoryGiB" $ }}Gi
-          {{ $.Values.gpu.resourceName }}: {{ int $.Values.gpu.count | quote }}
-        {{- end }}
+        requests:
+          {{- merge (dict) $gpu .Values.resources.requests | toYaml | nindent 10 }}
+        limits:
+          {{- merge (dict) $gpu .Values.resources.limits | toYaml | nindent 10 }}

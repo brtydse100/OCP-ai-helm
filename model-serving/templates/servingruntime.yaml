@@ -1,13 +1,15 @@
 {{- include "model-serving.validate" . -}}
+{{- $name := include "model-serving.fullname" . -}}
 apiVersion: serving.kserve.io/v1alpha1
 kind: ServingRuntime
 metadata:
-  name: {{ .Release.Name }}
+  name: {{ $name }}
+  namespace: {{ include "model-serving.namespace" . }}
   labels:
     {{- include "model-serving.labels" . | nindent 4 }}
   annotations:
-    openshift.io/display-name: {{ .Values.displayName | default .Release.Name | quote }}
-    opendatahub.io/recommended-accelerators: {{ list .Values.gpu.resourceName | toJson | quote }}
+    openshift.io/display-name: {{ .Values.displayName | default $name | quote }}
+    opendatahub.io/recommended-accelerators: {{ list .Values.gpu.resource | toJson | quote }}
 spec:
   annotations:
     opendatahub.io/kserve-runtime: vllm
@@ -29,9 +31,6 @@ spec:
       env:
         - name: HF_HOME
           value: /tmp/hf_home
-        {{- with .Values.extraEnv }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
       ports:
         - containerPort: 8080
           protocol: TCP
@@ -42,4 +41,4 @@ spec:
     - name: shm
       emptyDir:
         medium: Memory
-        sizeLimit: {{ int .Values.resources.shmGiB }}Gi
+        sizeLimit: {{ .Values.shmSize }}

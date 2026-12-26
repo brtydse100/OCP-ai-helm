@@ -1,34 +1,40 @@
-{{- $ns := .Release.Namespace -}}
+{{- $name := include "model-serving.fullname" . -}}
+{{- $ns := include "model-serving.namespace" . -}}
+{{- $port := include "model-serving.port" . -}}
 {{- $header := ternary "-H \"Authorization: Bearer $TOKEN\" " "" .Values.auth.enabled -}}
-{{ .Release.Name }} is being deployed. Loading a large model can take a while. Watch it with:
+{{ $name }} is being deployed. Loading a large model can take a while. Watch it with:
 
-  oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -w
+  oc get inferenceservice {{ $name }} -n {{ $ns }} -w
 
 When READY is True, call it:
 {{ if .Values.auth.enabled }}
-{{- if .Values.auth.createClient }}
-  TOKEN=$(oc create token {{ .Release.Name }}-client -n {{ $ns }})
-{{- else }}
-  TOKEN=<token of an account that may "get" this InferenceService>
-{{- end }}
+
+  TOKEN=$(oc create token {{ $name }}-client -n {{ $ns }})
 {{- end }}
 {{- if .Values.route.enabled }}
-  URL=$(oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{.status.url}')
+  URL=https://$(oc get route {{ include "model-serving.routeName" . }} -n {{ $ns }} -o jsonpath='{.spec.host}')
   curl {{ $header }}"$URL/v1/models"
 {{- else }}
-{{- $port := ternary "8443" "8080" .Values.auth.enabled }}
-  oc port-forward deploy/{{ .Release.Name }}-predictor {{ $port }}:{{ $port }} -n {{ $ns }} &
+  oc port-forward deploy/{{ $name }}-predictor {{ $port }}:{{ $port }} -n {{ $ns }} &
   curl {{ if .Values.auth.enabled }}-k {{ end }}{{ $header }}"{{ ternary "https" "http" .Values.auth.enabled }}://localhost:{{ $port }}/v1/models"
 
 The model has no external address (route.enabled is false). Applications in the cluster reach it at the address printed by:
 
-  oc get inferenceservice {{ .Release.Name }} -n {{ $ns }} -o jsonpath='{.status.address.url}'
+  oc get inferenceservice {{ $name }} -n {{ $ns }} -o jsonpath='{.status.address.url}'
 {{- end }}
 {{- if and .Values.route.enabled (not .Values.auth.enabled) }}
 
-WARNING: this model is reachable from outside the cluster without a token.
+WARNING: this model is reachable from outside the cluster without an OpenShift token.
+{{- end }}
+{{- if .Values.modelCache.enabled }}
+
+The pod waits until its node has downloaded the model. Follow it with:
+
+  oc logs deploy/{{ $name }}-predictor -c wait-for-model-cache -n {{ $ns }} -f
+
+The downloaded model stays after "helm uninstall". The README explains how to delete it.
 {{- end }}
 {{- if .Values.lmcache.enabled }}
 
-WARNING: LMCache is on. {{ .Values.image }} must contain the lmcache Python package; without it, expect vLLM to fail at startup.
+WARNING: LMCache is on. {{ .Values.image }} must contain LMCache 0.5.8 or later; without it, expect vLLM to fail at startup.
 {{- end }}

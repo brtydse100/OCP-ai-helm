@@ -1,9 +1,12 @@
-{{- if and .Values.auth.enabled .Values.auth.createClient }}
-{{- $client := printf "%s-client" .Release.Name }}
+{{- if .Values.auth.enabled }}
+{{- $name := include "model-serving.fullname" . }}
+{{- $namespace := include "model-serving.namespace" . }}
+{{- $client := printf "%s-client" $name }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ $client }}
+  namespace: {{ $namespace }}
   labels:
     {{- include "model-serving.labels" . | nindent 4 }}
 ---
@@ -12,18 +15,20 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ $client }}
+  namespace: {{ $namespace }}
   labels:
     {{- include "model-serving.labels" . | nindent 4 }}
 rules:
   - apiGroups: ["serving.kserve.io"]
     resources: ["inferenceservices"]
-    resourceNames: [{{ .Release.Name | quote }}]
+    resourceNames: [{{ $name | quote }}]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ $client }}
+  namespace: {{ $namespace }}
   labels:
     {{- include "model-serving.labels" . | nindent 4 }}
 roleRef:
@@ -33,5 +38,5 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ $client }}
-    namespace: {{ .Release.Namespace }}
+    namespace: {{ $namespace }}
 {{- end }}

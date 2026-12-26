@@ -1,0 +1,71 @@
+{{- if .Values.modelCache.enabled }}
+{{- $name := include "model-serving.fullname" . }}
+{{- $namespace := include "model-serving.namespace" . }}
+{{- $uri := include "model-serving.uri" . }}
+{{- $group := .Values.modelCache.nodeGroup }}
+{{- /* Reuse a cache that already holds this model. KServe picks it up by address. */}}
+{{- $exists := false }}
+{{- range (lookup "serving.kserve.io/v1alpha1" "LocalModelNamespaceCache" $namespace "").items }}
+{{- if and (eq (trimSuffix "/" .spec.sourceModelUri) (trimSuffix "/" $uri)) (has $group (.spec.nodeGroups | default list)) (not .metadata.deletionTimestamp) }}
+{{- $exists = true }}
+{{- end }}
+{{- end }}
+{{- if not $exists }}
+{{- /* Named after the model, not the release, because releases can share it. */}}
+{{- $slug := base (trimSuffix "/" $uri) | lower | regexReplaceAll "[^a-z0-9]+" "-" | trimAll "-" | trunc 28 | trimAll "-" }}
+# A hook, because KServe only looks for a cache when the InferenceService is saved,
+# and so that the downloaded model outlives the release.
+apiVersion: serving.kserve.io/v1alpha1
+kind: LocalModelNamespaceCache
+metadata:
+  name: {{ printf "m-%s-%s" $slug (printf "%s %s" $uri $group | sha256sum | trunc 8) }}
+  namespace: {{ $namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: hook-failed
+spec:
+  sourceModelUri: {{ $uri | quote }}
+  modelSize: {{ .Values.modelCache.size | quote }}
+  nodeGroups: [{{ $group | quote }}]
+  {{- with .Values.modelCache.credentials }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end }}
+---
+# Lets the pod check whether its node has the model.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}-cache
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "model-serving.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-cache
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "model-serving.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["serving.kserve.io"]
+    resources: ["localmodelnamespacecaches"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-cache
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "model-serving.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-cache
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}-cache
+    namespace: {{ $namespace }}
+{{- end }}
